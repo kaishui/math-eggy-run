@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>数学蛋仔大冒险 · 广州一二年级数学闯关</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><ellipse cx='50' cy='55' rx='38' ry='45' fill='%23FFD84D'/><circle cx='38' cy='50' r='5' fill='%23333'/><circle cx='62' cy='50' r='5' fill='%23333'/><path d='M40 64 Q50 72 60 64' stroke='%23333' stroke-width='4' fill='none'/></svg>">
+<title>数学蛋仔大冒险 · 王者峡谷版 | 广州一二年级数学闯关</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><ellipse cx='50' cy='55' rx='38' ry='45' fill='%23FFD84D'/><path d='M30 30 L38 12 L46 26 L54 12 L62 30 Z' fill='%23FFD93B'/><circle cx='38' cy='50' r='5' fill='%23333'/><circle cx='62' cy='50' r='5' fill='%23333'/><path d='M40 64 Q50 72 60 64' stroke='%23333' stroke-width='4' fill='none'/></svg>">
 <link rel="stylesheet" href="css/style.css">
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
@@ -15,18 +15,19 @@
   <!-- 主页 -->
   <section id="screen-home" class="screen">
     <div class="home-card">
-      <canvas id="home-egg" width="120" height="120"></canvas>
-      <h1 class="title">🥚 数学蛋仔大冒险</h1>
-      <p class="subtitle">广州小学数学（一年级～二年级）趣味闯关</p>
+      <canvas id="home-hero" width="120" height="120"></canvas>
+      <h1 class="title">⚔️ 数学蛋仔大冒险</h1>
+      <p class="subtitle">王者峡谷版 · 广州小学数学（一年级～二年级）闯关</p>
       <div class="home-stats">
+        <span class="chip rank" id="home-rank">🥉 倔强青铜</span>
         <span class="chip">🪙 <b id="home-coin">0</b> 金币</span>
         <span class="chip">⭐ <b id="home-stars">0</b> 星星</span>
       </div>
       <div class="btn-group">
-        <button id="btn-home-start" class="btn primary big">▶ 开始冒险</button>
-        <button id="btn-home-shop" class="btn big">🎨 蛋仔商店</button>
+        <button id="btn-home-start" class="btn primary big">▶ 开始排位</button>
+        <button id="btn-home-shop" class="btn big">🛒 英雄商店</button>
       </div>
-      <p class="footnote">玩法：点 bubble 选答案，也可以按键盘 1 / 2 / 3</p>
+      <p class="footnote">选英雄 → 推塔 → 击败 BOSS！连杀有播报，MVP 有评分</p>
       <button id="btn-reset" class="link-btn">清空进度</button>
     </div>
   </section>
@@ -35,34 +36,45 @@
   <section id="screen-map" class="screen">
     <header class="topbar">
       <button id="btn-map-back" class="btn ghost">← 返回</button>
-      <h2>🗺️ 关卡地图</h2>
+      <h2>🗺️ 峡谷战役</h2>
       <span class="chip">🪙 <b id="map-coin">0</b></span>
     </header>
     <div id="map-grid" class="map-grid"></div>
   </section>
 
-  <!-- 商店 -->
+  <!-- 英雄商店 -->
   <section id="screen-shop" class="screen">
     <header class="topbar">
       <button id="btn-shop-back" class="btn ghost">← 返回</button>
-      <h2>🎨 蛋仔商店</h2>
+      <h2>🛒 英雄商店</h2>
       <span class="chip">🪙 <b id="shop-coin">0</b></span>
     </header>
     <div id="shop-grid" class="shop-grid"></div>
   </section>
 
-  <!-- 关卡介绍 -->
+  <!-- 关卡介绍 + 英雄选择 -->
   <section id="screen-intro" class="screen">
     <div class="home-card intro-card">
       <h2 id="intro-title">第 1 关</h2>
       <p class="topic-pill" id="intro-topic"></p>
+      <p class="boss-pill" id="intro-boss"></p>
+
+      <div class="hero-panel">
+        <canvas id="intro-hero-canvas" width="96" height="96"></canvas>
+        <div class="hero-panel-info">
+          <div class="hero-panel-name"><span id="intro-hero-name"></span> <small id="intro-hero-title"></small></div>
+          <div class="hero-panel-skill" id="intro-hero-skill"></div>
+        </div>
+      </div>
+      <div id="intro-hero-list" class="hero-list"></div>
+
       <div class="tip-box">
         <b>💡 小贴士</b>
         <p id="intro-tip"></p>
       </div>
       <div class="btn-group">
         <button id="btn-intro-back" class="btn">← 换个关卡</button>
-        <button id="btn-start-level" class="btn primary big">出发！</button>
+        <button id="btn-start-level" class="btn primary big">⚔️ 出征！</button>
       </div>
     </div>
   </section>
@@ -71,26 +83,28 @@
   <section id="screen-play" class="screen play-screen">
     <div class="hud">
       <span id="hud-hearts">❤️❤️❤️</span>
-      <span id="hud-progress">第 1 / 10 题</span>
+      <span id="hud-progress">🏰 推塔 0 / 10</span>
       <span id="hud-combo"></span>
       <span id="hud-coins">🪙 0</span>
+      <button id="hud-skill" class="btn small skill-btn">⚡ 技能</button>
     </div>
     <div class="question-box" id="hud-question"></div>
     <div class="timer-track"><div id="timer-bar" class="timer-bar"></div></div>
     <canvas id="game-canvas" width="800" height="450"></canvas>
-    <p class="play-hint">点击正确答案的泡泡（或按 1 / 2 / 3 键），蛋仔就能冲过终点！</p>
+    <p class="play-hint">点击正确答案的泡泡（或按 1 / 2 / 3 键）推掉一座塔，最后一题击败 BOSS！</p>
   </section>
 
   <!-- 结算 -->
   <section id="screen-result" class="screen">
     <div class="home-card result-card">
-      <h2 id="result-title">闯关成功！</h2>
+      <div id="result-mvp" class="mvp-badge">MVP · S</div>
+      <h2 id="result-title">Victory！</h2>
       <p id="result-level"></p>
       <div id="result-stars" class="result-stars"></div>
       <p id="result-detail" class="result-detail"></p>
       <div class="btn-group">
-        <button id="btn-back-map" class="btn">🗺️ 关卡地图</button>
-        <button id="btn-retry" class="btn">🔄 再来一次</button>
+        <button id="btn-back-map" class="btn">🗺️ 峡谷战役</button>
+        <button id="btn-retry" class="btn">🔄 再来一局</button>
         <button id="btn-next" class="btn primary">下一关 →</button>
       </div>
     </div>

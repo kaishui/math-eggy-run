@@ -1,19 +1,23 @@
-/* 数学蛋仔大冒险 - 样式 */
+/* 数学蛋仔大冒险 · 王者峡谷版 - 样式 */
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
 :root {
-  --bg1: #ffe9b8;
-  --bg2: #bfe6ff;
+  --bg1: #1b2a4a;
+  --bg2: #3a6b52;
   --ink: #1d3557;
-  --primary: #ff7a59;
-  --primary-dark: #e85a3a;
+  --gold: #d8a013;
+  --primary: #c8861a;
+  --primary-dark: #a86a0e;
 }
 
 html, body { height: 100%; }
 body {
   font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   color: var(--ink);
-  background: linear-gradient(160deg, var(--bg1), var(--bg2) 70%);
+  background:
+    radial-gradient(1200px 500px at 50% -100px, rgba(255, 220, 120, 0.14), transparent),
+    linear-gradient(160deg, var(--bg1), var(--bg2) 130%);
+  background-attachment: fixed;
   min-height: 100vh;
   overflow-x: hidden;
 }
@@ -26,9 +30,10 @@ body {
 
 /* ---------- 卡片 ---------- */
 .home-card {
-  background: rgba(255,255,255,.92);
+  background: rgba(250, 250, 255, .95);
+  border: 1px solid rgba(216, 160, 19, .35);
   border-radius: 28px;
-  box-shadow: 0 16px 40px rgba(61,90,128,.18);
+  box-shadow: 0 16px 40px rgba(6, 15, 30, .45), 0 0 0 1px rgba(255, 235, 170, .12) inset;
   padding: 34px 38px;
   text-align: center;
   max-width: 560px;
@@ -44,6 +49,7 @@ body {
   background: #fff3d6; border-radius: 999px; padding: 6px 14px;
   font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.06);
 }
+.chip.rank { background: linear-gradient(180deg, #fff8e2, #ffe9ad); border: 1px solid #e9c76a; font-weight: 800; }
 
 /* ---------- 按钮 ---------- */
 .btn-group { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
@@ -53,9 +59,13 @@ body {
   background: #e8eef5; color: var(--ink);
   box-shadow: 0 4px 0 rgba(0,0,0,.08);
   transition: transform .08s;
+  font-family: inherit;
 }
 .btn:active { transform: translateY(2px); box-shadow: none; }
-.btn.primary { background: linear-gradient(180deg, var(--primary), var(--primary-dark)); color: #fff; }
+.btn.primary {
+  background: linear-gradient(180deg, #f2b13c, var(--primary-dark));
+  color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.2);
+}
 .btn.big { font-size: 19px; padding: 14px 34px; }
 .btn.small { font-size: 13px; padding: 8px 14px; border-radius: 12px; }
 .btn.ghost { background: transparent; box-shadow: none; }
@@ -64,9 +74,9 @@ body {
 /* ---------- 顶栏 ---------- */
 .topbar {
   width: 100%; display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 6px 16px; gap: 10px;
+  padding: 10px 6px 16px; gap: 10px; color: #fff;
 }
-.topbar h2 { font-size: 22px; }
+.topbar h2 { font-size: 22px; text-shadow: 0 2px 6px rgba(0,0,0,.4); }
 
 /* ---------- 关卡地图 ---------- */
 .map-grid {
@@ -74,9 +84,9 @@ body {
   gap: 14px; width: 100%; padding-bottom: 20px;
 }
 .level-card {
-  background: rgba(255,255,255,.94); border: none; border-radius: 20px;
+  background: rgba(250,250,255,.94); border: none; border-radius: 20px;
   padding: 16px; text-align: center; cursor: pointer;
-  box-shadow: 0 8px 20px rgba(61,90,128,.12);
+  box-shadow: 0 8px 20px rgba(6,15,30,.4);
   transition: transform .12s;
   font-family: inherit;
 }
@@ -89,28 +99,50 @@ body {
   font-size: 20px; font-weight: 800; color: #5c4400;
 }
 .lv-name { font-weight: 700; font-size: 16px; }
-.lv-topic { font-size: 12px; color: #5c6b73; margin: 6px 0; min-height: 32px; }
-.lv-stars { color: #f0a92e; font-size: 18px; letter-spacing: 2px; }
+.lv-topic { font-size: 12px; color: #5c6b73; margin: 6px 0 4px; min-height: 32px; }
+.lv-boss { font-size: 12px; color: #c0392b; font-weight: 600; }
+.lv-stars { color: #f0a92e; font-size: 18px; letter-spacing: 2px; margin-top: 4px; }
 .lv-stars .dim { color: #d9dfe6; }
 .lv-grade { font-size: 11px; color: #8a97a5; margin-top: 6px; }
 
-/* ---------- 商店 ---------- */
+/* ---------- 英雄商店 ---------- */
 .shop-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 14px; width: 100%; padding-bottom: 20px;
 }
 .skin-card {
-  background: rgba(255,255,255,.94); border-radius: 20px; padding: 14px;
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
-  box-shadow: 0 8px 20px rgba(61,90,128,.12);
+  background: rgba(250,250,255,.94); border-radius: 20px; padding: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  box-shadow: 0 8px 20px rgba(6,15,30,.4);
 }
 .skin-name { font-weight: 700; }
+.skin-skill { font-size: 12px; color: #7a5cd9; font-weight: 600; }
 
-/* ---------- 介绍 ---------- */
+/* ---------- 介绍 + 英雄选择 ---------- */
 .topic-pill {
   display: inline-block; background: #e3f2ff; color: #2762a8;
-  border-radius: 999px; padding: 6px 18px; font-weight: 600; margin-bottom: 16px;
+  border-radius: 999px; padding: 6px 18px; font-weight: 600; margin-bottom: 8px;
 }
+.boss-pill {
+  display: inline-block; background: #ffe8e8; color: #c0392b;
+  border-radius: 999px; padding: 5px 16px; font-weight: 600;
+  font-size: 13px; margin-bottom: 14px;
+}
+.hero-panel {
+  display: flex; align-items: center; gap: 14px;
+  background: linear-gradient(120deg, #f5f8ff, #fff7e0);
+  border: 1px solid #e9c76a; border-radius: 18px;
+  padding: 10px 16px; text-align: left; margin-bottom: 10px;
+}
+.hero-panel-name { font-weight: 800; font-size: 17px; }
+.hero-panel-name small { color: #8a97a5; font-weight: 500; margin-left: 6px; }
+.hero-panel-skill { font-size: 13px; color: #5c6b73; margin-top: 4px; line-height: 1.5; }
+.hero-list { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 14px; }
+.hero-chip {
+  border: 2px solid #dbe4ee; background: #f2f6fb; border-radius: 999px;
+  padding: 5px 14px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+}
+.hero-chip.active { border-color: #e9c76a; background: #fff3d6; color: #a86a0e; }
 .tip-box {
   background: #fff8e6; border: 2px dashed #f0c95c; border-radius: 16px;
   padding: 14px 18px; text-align: left; margin-bottom: 20px;
@@ -121,34 +153,54 @@ body {
 .play-screen { justify-content: flex-start; padding-top: 10px; }
 .hud {
   width: 100%; max-width: 800px; display: flex; align-items: center; gap: 12px;
-  font-size: 15px; font-weight: 600; padding: 6px 4px;
+  font-size: 15px; font-weight: 600; padding: 6px 4px; color: #fff;
 }
-.hud #hud-combo { color: #e8590c; }
+.hud #hud-combo { color: #ffb02e; }
 .hud #hud-coins { margin-left: auto; }
+.skill-btn {
+  background: linear-gradient(180deg, #7a5cd9, #5a3fb9) !important;
+  color: #fff !important; white-space: nowrap;
+}
 .question-box {
   width: 100%; max-width: 800px; min-height: 150px;
-  background: rgba(255,255,255,.95); border-radius: 20px;
+  background: rgba(250,250,255,.96); border-radius: 20px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   font-size: 30px; font-weight: 700; padding: 14px;
-  box-shadow: 0 10px 24px rgba(61,90,128,.14);
+  box-shadow: 0 10px 24px rgba(6,15,30,.3);
   text-align: center;
 }
 .question-box div { font-size: 20px; font-weight: 600; margin-top: 6px; }
+.question-box .boss-tag {
+  color: #c0392b; font-weight: 800; font-size: 17px;
+  animation: boss-pulse 1s ease infinite;
+}
+@keyframes boss-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 .timer-track {
   width: 100%; max-width: 800px; height: 10px; border-radius: 999px;
-  background: rgba(255,255,255,.6); margin: 10px 0; overflow: hidden;
+  background: rgba(255,255,255,.25); margin: 10px 0; overflow: hidden;
 }
 .timer-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #6bcb77, #ffd93b, #ff5f5f); border-radius: 999px; transition: width .1s linear; }
+.timer-bar.boss { background: linear-gradient(90deg, #ff8a5c, #ff3b3b); }
 
 #game-canvas {
   width: 100%; max-width: 800px; border-radius: 20px;
-  box-shadow: 0 12px 30px rgba(61,90,128,.2);
+  box-shadow: 0 12px 30px rgba(6,15,30,.5);
   touch-action: manipulation;
   cursor: pointer;
 }
-.play-hint { font-size: 12px; color: #62717e; margin-top: 10px; }
+.play-hint { font-size: 12px; color: rgba(255,255,255,.75); margin-top: 10px; }
 
 /* ---------- 结算 ---------- */
+.mvp-badge {
+  width: 110px; height: 110px; margin: -80px auto 6px;
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 24px; font-weight: 900; letter-spacing: 1px;
+  background: #f0a92e;
+  box-shadow: 0 10px 26px rgba(6,15,30,.5), 0 0 0 6px rgba(255,255,255,.85);
+  animation: mvp-drop .5s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes mvp-drop { from { transform: translateY(-40px) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+.result-card { padding-top: 48px; }
 .result-card h2 { font-size: 30px; margin-bottom: 6px; }
 .result-stars { font-size: 52px; color: #f0a92e; letter-spacing: 8px; margin: 14px 0; animation: star-bounce .6s ease; }
 .result-stars .dim { color: #d9dfe6; }
@@ -166,4 +218,5 @@ body {
   .title { font-size: 26px; }
   .question-box { font-size: 22px; min-height: 120px; }
   .home-card { padding: 24px 18px; }
+  .hud { font-size: 13px; gap: 8px; }
 }
