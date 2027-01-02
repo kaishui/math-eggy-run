@@ -214,6 +214,51 @@ body {
   background: rgba(255,255,255,.92); box-shadow: 0 6px 16px rgba(0,0,0,.15);
 }
 
+/* ---------- 自适应难度与 AI 评语 ---------- */
+.difficulty-pill {
+  display: inline-block; background: linear-gradient(180deg, #fff4d6, #ffe6a3);
+  color: #8a5a00; border: 1px solid #e9c76a; border-radius: 999px;
+  padding: 6px 18px; font-weight: 700; margin: 0 0 10px;
+}
+.ai-comment-card {
+  background: linear-gradient(135deg, #f2f7ff, #fff9e8);
+  border: 1px solid #c9dcf7; border-left: 5px solid #6b9df0;
+  border-radius: 16px; padding: 12px 16px; margin: 0 0 16px;
+  text-align: left; font-size: 14px; line-height: 1.7; color: #2b4668;
+}
+.ai-comment-title { font-weight: 800; font-size: 14px; color: #2762a8; margin-bottom: 4px; }
+.ai-comment-body { margin-top: 4px; }
+.ai-rating {
+  display: inline-block; margin-left: 6px; padding: 1px 9px; border-radius: 999px;
+  background: #f0a92e; color: #fff; font-size: 12px; font-weight: 800;
+}
+.ai-diff-change {
+  margin-top: 8px; padding: 6px 10px; border-radius: 10px;
+  background: rgba(63, 155, 255, .12); color: #1f5fa8; font-weight: 700; font-size: 13px;
+}
+.result-ai-card { margin: 14px 0 20px; }
+
+/* ---------- 出题加载遮罩 ---------- */
+.loading-mask {
+  position: fixed; inset: 0; z-index: 120;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(12, 24, 44, .72); backdrop-filter: blur(4px);
+}
+.loading-card {
+  background: rgba(250, 250, 255, .97); border-radius: 24px;
+  padding: 28px 36px; text-align: center; min-width: 260px;
+  box-shadow: 0 18px 46px rgba(6, 15, 30, .5);
+  border: 1px solid rgba(216, 160, 19, .4);
+}
+.loading-spinner {
+  width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 50%;
+  border: 5px solid #f3dfb0; border-top-color: #d8a013;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 17px; font-weight: 700; color: var(--ink); }
+.loading-card .btn { margin-top: 14px; }
+
 @media (max-width: 600px) {
   .title { font-size: 26px; }
   .question-box { font-size: 22px; min-height: 120px; }

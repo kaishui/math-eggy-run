@@ -7,6 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><ellipse cx='50' cy='55' rx='38' ry='45' fill='%23FFD84D'/><path d='M30 30 L38 12 L46 26 L54 12 L62 30 Z' fill='%23FFD93B'/><circle cx='38' cy='50' r='5' fill='%23333'/><circle cx='62' cy='50' r='5' fill='%23333'/><path d='M40 64 Q50 72 60 64' stroke='%23333' stroke-width='4' fill='none'/></svg>">
 <link rel="stylesheet" href="css/style.css">
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<!-- 可选：WorkBuddy 免密钥 LLM SDK，加载失败不影响本地自适应玩法 -->
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 </head>
 <body>
 
@@ -57,7 +59,12 @@
     <div class="home-card intro-card">
       <h2 id="intro-title">第 1 关</h2>
       <p class="topic-pill" id="intro-topic"></p>
+      <p class="difficulty-pill" id="intro-difficulty">🎯 本轮难度：Lv.1</p>
       <p class="boss-pill" id="intro-boss"></p>
+      <div class="ai-comment-card" id="intro-ai-card" style="display:none">
+        <div class="ai-comment-title">🤖 上次 AI 评语</div>
+        <div id="intro-ai-comment"></div>
+      </div>
 
       <div class="hero-panel">
         <canvas id="intro-hero-canvas" width="96" height="96"></canvas>
@@ -102,6 +109,11 @@
       <p id="result-level"></p>
       <div id="result-stars" class="result-stars"></div>
       <p id="result-detail" class="result-detail"></p>
+      <div class="ai-comment-card result-ai-card" id="result-ai-card" style="display:none">
+        <div class="ai-comment-title">🤖 AI 教学评测 <span id="result-ai-rating" class="ai-rating"></span></div>
+        <div id="result-ai-comment" class="ai-comment-body"></div>
+        <div id="result-ai-diff" class="ai-diff-change"></div>
+      </div>
       <div class="btn-group">
         <button id="btn-back-map" class="btn">🗺️ 峡谷战役</button>
         <button id="btn-retry" class="btn">🔄 再来一局</button>
@@ -114,7 +126,17 @@
 
 <button id="btn-mute" class="fab">🔊</button>
 
+<!-- 出题加载遮罩 -->
+<div id="loading-mask" class="loading-mask" style="display:none">
+  <div class="loading-card">
+    <div class="loading-spinner"></div>
+    <div id="loading-text" class="loading-text">🤖 正在生成专属题目…</div>
+    <button id="btn-loading-retry" class="btn small" style="display:none">🔄 重试</button>
+  </div>
+</div>
+
 <script src="js/data.js"></script>
+<script src="js/ai-engine.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

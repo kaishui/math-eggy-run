@@ -52,10 +52,44 @@ function loadSave() {
   if (!s.skins.length) s.skins = ["knight"];
   if (!HERO_IDS.includes(s.skin)) s.skin = s.skins.includes("knight") ? "knight" : s.skins[0];
   if (typeof s.sound !== "boolean") s.sound = true;
+  s.adaptive = normalizeAdaptive(s.adaptive);
   return s;
 }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function normalizeAdaptive(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  Object.keys(raw).forEach(k => {
+    const a = raw[k];
+    if (!a || typeof a !== "object" || !/^\d+$/.test(k)) return;
+    out[k] = {
+      diff: clamp(Math.round(Number(a.diff) || 1), 1, 5),
+      rounds: Math.max(0, Math.round(Number(a.rounds) || 0)),
+      lastComment: typeof a.lastComment === "string" ? a.lastComment : "",
+      lastRating: typeof a.lastRating === "string" ? a.lastRating : ""
+    };
+  });
+  return out;
+}
 let save = loadSave();
-function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+function persist() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* 隐私模式忽略 */ }
+}
+function adaptiveOf(i) {
+  const k = String(i);
+  if (!save.adaptive[k]) save.adaptive[k] = { diff: 1, rounds: 0, lastComment: "", lastRating: "" };
+  const a = save.adaptive[k];
+  a.diff = clamp(Math.round(Number(a.diff) || 1), 1, 5);
+  a.rounds = Math.max(0, Math.round(Number(a.rounds) || 0));
+  a.lastComment = typeof a.lastComment === "string" ? a.lastComment : "";
+  a.lastRating = typeof a.lastRating === "string" ? a.lastRating : "";
+  return a;
+}
+function diffLabel(d) {
+  const labels = Array.isArray(DIFF_LABELS) ? DIFF_LABELS : [];
+  const raw = String(labels[d - 1] || ("难度 " + d)).replace(/^Lv\.?\s*\d+\s*/i, "");
+  return "Lv." + d + " " + raw;
+}
 function totalStars() { return Object.values(save.stars).reduce((s, v) => s + v, 0); }
 function isUnlocked(i) {
   if (i === 0) return true;
@@ -133,7 +167,7 @@ function renderMap() {
       '<div class="lv-topic">' + lv.topic + '</div>' +
       '<div class="lv-boss">👹 BOSS：' + lv.boss + '</div>' +
       '<div class="lv-stars">' + (unlocked ? "★".repeat(st) + "☆".repeat(3 - st) : "★★★") + '</div>' +
-      '<div class="lv-grade">' + lv.grade + '</div>';
+      '<div class="lv-grade">' + lv.grade + ' · 🎯 ' + diffLabel((save.adaptive[i] || {}).diff || 1) + '</div>';
     if (unlocked) card.onclick = () => { sfx.click(); openIntro(i); };
     wrap.appendChild(card);
   });
@@ -198,6 +232,15 @@ function openIntro(i) {
   $("intro-topic").textContent = lv.grade + " · " + lv.topic;
   $("intro-boss").textContent = "👹 敌方 BOSS：" + lv.boss + "（最后一题限时 BOSS 战！）";
   $("intro-tip").textContent = lv.tip;
+  const ad = adaptiveOf(i);
+  $("intro-difficulty").textContent = "🎯 本轮难度：" + diffLabel(ad.diff);
+  const aiCard = $("intro-ai-card");
+  if (ad.lastComment) {
+    $("intro-ai-comment").textContent = ad.lastComment + (ad.lastRating ? "（上次评级 " + ad.lastRating + "）" : "");
+    aiCard.style.display = "block";
+  } else {
+    aiCard.style.display = "none";
+  }
   renderIntroHero();
   showScreen("screen-intro");
 }
@@ -232,15 +275,135 @@ const ANIM_TIME = 1.0;
 const KILL_TEXTS = { 1: "First Blood!", 2: "Double Kill!", 3: "Triple Kill!", 4: "Quadra Kill!", 5: "Penta Kill!" };
 
 let P = null;
+let startSeq = 0;
 
-function startLevel(i) {
+/* ---------- 题目合法性防御 ---------- */
+function isValidQuestion(q) {
+  if (!q || typeof q !== "object") return false;
+  const stem = typeof q.q === "string" ? q.q : (q.q && typeof q.q.html === "string" ? q.q.html : "");
+  if (!String(stem).trim()) return false;
+  if (!Array.isArray(q.a) || q.a.length !== 3) return false;
+  const a = q.a.map(x => (x == null ? "" : String(x)));
+  if (a.some(x => !x.trim())) return false;
+  if (new Set(a).size !== 3) return false;
+  if (!Number.isInteger(q.c) || q.c < 0 || q.c > 2) return false;
+  if (typeof validateQuestion === "function") {
+    try { if (!validateQuestion(q)) return false; } catch (e) { return false; }
+  }
+  return true;
+}
+function normalizeQuestion(q) {
+  const stem = (typeof q.q === "string" || (q.q && typeof q.q.html === "string")) ? q.q : String(q.q);
+  return { q: stem, a: q.a.map(x => String(x == null ? "" : x)), c: q.c };
+}
+function questionText(q) {
+  if (!q) return "";
+  return typeof q.q === "string" ? q.q : (q.q && typeof q.q.html === "string" ? q.q.html : "");
+}
+function emergencyQuestion(seed) {
+  const a = (seed % 9) + 1, b = ((seed + 3) % 9) + 1;
+  const ans = String(a + b);
+  const opts = [ans, String(a + b + 1), String(Math.max(0, a + b - 1))];
+  for (let i = opts.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = opts[i]; opts[i] = opts[j]; opts[j] = t;
+  }
+  return { q: a + " + " + b + " = ？", a: opts, c: opts.indexOf(ans) };
+}
+/* 任一题不合法即就地用本地题替换，绝不出现空白选项 */
+function sanitizeQuestions(raw, levelIdx, diff) {
+  const need = QUESTIONS_PER_LEVEL || 10;
+  if (!Array.isArray(raw)) return null;
+  let pool = null, poolIdx = 0;
+  function fallback() {
+    if (!pool) {
+      try { pool = (typeof buildQuestions === "function") ? buildQuestions(levelIdx, diff) : []; }
+      catch (e) { pool = []; }
+      pool = Array.isArray(pool) ? pool.filter(isValidQuestion) : [];
+    }
+    if (poolIdx < pool.length) return normalizeQuestion(pool[poolIdx++]);
+    return emergencyQuestion(poolIdx++);
+  }
+  const out = [];
+  for (let i = 0; i < need; i++) out.push(isValidQuestion(raw[i]) ? normalizeQuestion(raw[i]) : fallback());
+  return out.every(isValidQuestion) ? out : null;
+}
+function ensureCurrentQuestion() {
+  if (!P) return false;
+  const qs = P.questions;
+  if (Array.isArray(qs) && qs.length && isValidQuestion(qs[P.qi])) return true;
+  const diff = clamp(Number(P.difficulty) || 1, 1, 5);
+  let replacement = null;
+  try {
+    const pool = (typeof buildQuestions === "function") ? buildQuestions(P.idx, diff) : [];
+    if (Array.isArray(pool)) replacement = pool.find(isValidQuestion) || null;
+  } catch (e) { replacement = null; }
+  if (!replacement) replacement = emergencyQuestion(P.qi + P.idx + 1);
+  P.questions = Array.isArray(qs) && qs.length ? qs : [];
+  P.questions[P.qi] = normalizeQuestion(replacement);
+  P.disabled = [false, false, false];
+  P.picked = -1;
+  renderQuestion();
+  return true;
+}
+
+/* ---------- 出题加载遮罩 ---------- */
+function showLoading(text, onRetry) {
+  const m = $("loading-mask");
+  if (!m) return;
+  $("loading-text").textContent = text || "🤖 正在生成专属题目…";
+  const retry = $("btn-loading-retry");
+  if (retry) {
+    retry.style.display = onRetry ? "inline-block" : "none";
+    retry.onclick = onRetry || null;
+  }
+  m.style.display = "flex";
+}
+function hideLoading() {
+  const m = $("loading-mask");
+  if (m) m.style.display = "none";
+  const retry = $("btn-loading-retry");
+  if (retry) { retry.style.display = "none"; retry.onclick = null; }
+}
+
+async function startLevel(i) {
+  const seq = ++startSeq;
   ensureAC();
+  const ad = adaptiveOf(i);
+  const diff = ad.diff;
+  showLoading("🤖 正在生成专属题目…");
+  const startBtn = $("btn-start-level");
+  if (startBtn) startBtn.disabled = true;
+
+  let questions = null;
+  try {
+    const fallback = () => buildQuestions(i, diff);
+    const raw = window.AIEngine && typeof window.AIEngine.generateQuestions === "function"
+      ? await window.AIEngine.generateQuestions(i, diff, fallback)
+      : fallback();
+    questions = sanitizeQuestions(raw, i, diff);
+  } catch (e) { questions = null; }
+  if (seq !== startSeq) return;
+  if (!questions) {
+    try { questions = sanitizeQuestions(buildQuestions(i, diff), i, diff); } catch (e) { questions = null; }
+  }
+  if (!questions) {
+    hideLoading();
+    if (startBtn) startBtn.disabled = false;
+    showLoading("⚠️ 出题失败，点击重试", () => startLevel(i));
+    return;
+  }
+  hideLoading();
+  if (startBtn) startBtn.disabled = false;
+
   const hero = skinOf(save.skin);
   P = {
     idx: i,
+    difficulty: diff,
     hero: hero,
-    questions: buildQuestions(i),
+    questions: questions,
     qi: 0,
+    disabled: [false, false, false],
     hearts: 3,
     correctCount: 0,
     towersDown: 0,
@@ -258,7 +421,9 @@ function startLevel(i) {
     particles: [],
     floats: [],
     banner: null,
-    bgOffset: 0
+    bgOffset: 0,
+    renderErrors: 0,
+    roundStats: { times: [], wrongs: [] }
   };
   updateHUD();
   renderQuestion();
@@ -267,7 +432,7 @@ function startLevel(i) {
   if (!rafOn) { rafOn = true; requestAnimationFrame(loop); }
 }
 
-function isBossQ() { return P.qi === P.questions.length - 1; }
+function isBossQ() { return P && Array.isArray(P.questions) ? P.qi === P.questions.length - 1 : false; }
 
 function updateHUD() {
   $("hud-hearts").innerHTML =
@@ -288,9 +453,13 @@ function updateHUD() {
 }
 
 function renderQuestion() {
+  if (!P) return;
+  ensureCurrentQuestion();
   const q = P.questions[P.qi];
+  P.disabled = [false, false, false];
+  P.t = 0;
   P.timeLimit = isBossQ() ? BOSS_TIME : RUN_TIME;
-  const qHtml = (typeof q.q === "string") ? q.q : q.q.html;
+  const qHtml = questionText(q) || emergencyQuestion(P.qi + 1).q;
   $("hud-question").innerHTML =
     (isBossQ() ? '<div class="boss-tag">⚔️ BOSS 战 · 限时 ' + BOSS_TIME + ' 秒！</div>' : "") + qHtml;
   $("timer-bar").classList.toggle("boss", isBossQ());
@@ -301,10 +470,16 @@ function renderQuestion() {
 let lastT = 0, rafOn = false;
 function loop(now) {
   if (!P || $("screen-play").style.display === "none") { rafOn = false; return; }
-  const dt = Math.min((now - lastT) / 1000, 0.05);
+  const dt = clamp((now - lastT) / 1000, 0, 0.05);
   lastT = now;
-  update(dt, now / 1000);
-  draw(now / 1000);
+  // 单帧异常绝不能中断 requestAnimationFrame，否则答案泡泡会整屏消失
+  try {
+    update(dt, now / 1000);
+    draw(now / 1000);
+  } catch (e) {
+    if (P) P.renderErrors = (P.renderErrors || 0) + 1;
+    try { drawEmergencyFrame(now / 1000); } catch (e2) { /* ignore */ }
+  }
   requestAnimationFrame(loop);
 }
 
@@ -345,6 +520,20 @@ function eggWobble(now) {
 
 /* ---------- 绘制 ---------- */
 function draw(now) {
+  ctx.save();
+  try {
+    drawScene(now);
+  } catch (e) {
+    if (P) P.renderErrors = (P.renderErrors || 0) + 1;
+    drawEmergencyFrame(now);
+  } finally {
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
+function drawScene(now) {
   // 峡谷夜空
   const sky = ctx.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, "#1b2a4a");
@@ -400,21 +589,8 @@ function draw(now) {
   ctx.moveTo(30, GROUND_Y - 55); ctx.lineTo(62, GROUND_Y - 44); ctx.lineTo(30, GROUND_Y - 33);
   ctx.closePath(); ctx.fill();
 
-  // 答案泡泡
-  if (P.phase === "run" || P.phase === "anim") {
-    const q = P.questions[P.qi];
-    q.disabled = q.disabled || [false, false, false];
-    BUBBLE_X.forEach((bx, i) => {
-      const by = 235 + Math.sin(now * 2.2 + i * 1.4) * 10;
-      const selected = P.picked === i;
-      const reveal = P.phase === "anim" && P.picked >= 0;
-      const isRight = i === q.c;
-      if (q.disabled[i] && !(reveal && isRight)) { drawDisabledBubble(bx, by, q.a[i]); return; }
-      if (reveal && !isRight && !(P.picked === i)) ctx.globalAlpha = 0.45;
-      drawBubble(bx, by, q.a[i], selected, reveal && (P.picked === i ? P.wasCorrect : isRight));
-      ctx.globalAlpha = 1;
-    });
-  }
+  // 答案泡泡（每项独立 try/catch + 题目不合法时即时兜底替换）
+  drawAnswerBubbles(now);
 
   // 英雄
   drawHeroShape(ctx, eggX(), GROUND_Y - 34 - eggJump(), 1.05, eggWobble(now), P.hero,
@@ -471,6 +647,48 @@ function draw(now) {
     ctx.restore();
     ctx.globalAlpha = 1;
   }
+}
+
+function bubbleY(now, i) { return 235 + Math.sin(now * 2.2 + i * 1.4) * 10; }
+
+/* 答案泡泡独立渲染：单题异常只影响该题，绝不整屏空白 */
+function drawAnswerBubbles(now) {
+  if (!P || (P.phase !== "run" && P.phase !== "anim")) return;
+  if (!ensureCurrentQuestion()) return;
+  const q = P.questions[P.qi];
+  if (!Array.isArray(P.disabled) || P.disabled.length !== 3) P.disabled = [false, false, false];
+  const reveal = P.phase === "anim" && P.picked >= 0;
+  BUBBLE_X.forEach((bx, i) => {
+    try {
+      const by = bubbleY(now, i);
+      const selected = P.picked === i;
+      const isRight = i === q.c;
+      const label = q.a[i] == null ? "?" : String(q.a[i]);
+      if (P.disabled[i] && !(reveal && isRight)) { drawDisabledBubble(bx, by, label); return; }
+      if (reveal && !isRight && !(P.picked === i)) ctx.globalAlpha = 0.45;
+      drawBubble(bx, by, label, selected, reveal && (P.picked === i ? P.wasCorrect : isRight), i + 1);
+      ctx.globalAlpha = 1;
+    } catch (e) {
+      ctx.globalAlpha = 1;
+      if (P) P.renderErrors = (P.renderErrors || 0) + 1;
+      try { drawBubble(bx, 235, "?", false, false, i + 1); } catch (e2) { /* ignore */ }
+    }
+  });
+}
+
+/* 极端异常时的兜底帧：背景 + 3 个可用泡泡，确保始终可作答 */
+function drawEmergencyFrame(now) {
+  if (!P) return;
+  ctx.fillStyle = "#2e4a6b";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#3f7a4e";
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+  ensureCurrentQuestion();
+  const q = P.questions[P.qi];
+  BUBBLE_X.forEach((bx, i) => {
+    try { drawBubble(bx, bubbleY(now, i), q && q.a ? String(q.a[i] == null ? "?" : q.a[i]) : "?", false, false, i + 1); }
+    catch (e) { /* ignore */ }
+  });
 }
 
 /* 顶部推塔进度 */
@@ -556,7 +774,7 @@ function drawBoss(x, baseY, now) {
   ctx.fillText("BOSS · " + LEVELS[P.idx].boss, x, by - 92);
 }
 
-function drawBubble(x, y, text, selected, highlight) {
+function drawBubble(x, y, text, selected, highlight, idx) {
   const r = 48;
   ctx.save();
   if (highlight) {
@@ -577,10 +795,11 @@ function drawBubble(x, y, text, selected, highlight) {
   ctx.beginPath(); ctx.arc(x - r + 14, y - r + 14, 10, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#fff";
   ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(String(BUBBLE_X.indexOf(x) + 1), x - r + 14, y - r + 15);
+  ctx.fillText(String(idx || BUBBLE_X.indexOf(x) + 1 || 1), x - r + 14, y - r + 15);
   ctx.fillStyle = "#1d3557";
-  const label = String(text);
-  ctx.font = "bold " + (label.length > 4 ? 17 : 22) + "px PingFang SC, sans-serif";
+  const label = String(text == null ? "?" : text).slice(0, 14);
+  ctx.font = "bold " + (label.length > 4 ? 15 : 22) + "px PingFang SC, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(label, x, y + 1);
   ctx.restore();
 }
@@ -593,8 +812,8 @@ function drawDisabledBubble(x, y, text) {
   ctx.strokeStyle = "#3d5a80"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(x, y, 48, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = "#1d3557";
-  const label = String(text);
-  ctx.font = "bold " + (label.length > 4 ? 17 : 22) + "px PingFang SC, sans-serif";
+  const label = String(text == null ? "?" : text).slice(0, 14);
+  ctx.font = "bold " + (label.length > 4 ? 15 : 22) + "px PingFang SC, sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(label, x, y + 1);
   ctx.restore();
@@ -713,22 +932,24 @@ function drawHeroShape(c, x, y, s, wobble, hero, dizzy, now) {
 /* ---------- 输入 ---------- */
 canvas.addEventListener("pointerdown", e => {
   ensureAC();
-  if (!P || P.phase !== "run") return;
+  if (!P || P.phase !== "run" || !ensureCurrentQuestion()) return;
   const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
   const mx = (e.clientX - rect.left) * (W / rect.width);
   const my = (e.clientY - rect.top) * (H / rect.height);
   const q = P.questions[P.qi];
-  q.disabled = q.disabled || [false, false, false];
+  const now = performance.now() / 1000;
   BUBBLE_X.forEach((bx, i) => {
-    const by = 235;
-    if (!q.disabled[i] && Math.hypot(mx - bx, my - by) <= 52) answer(i);
+    if (P.disabled[i] || !isValidQuestion(q)) return;
+    if (Math.hypot(mx - bx, my - bubbleY(now, i)) <= 56) answer(i);
   });
 });
 document.addEventListener("keydown", e => {
   if (!P || $("screen-play").style.display === "none") return;
   if (["1", "2", "3"].includes(e.key) && P.phase === "run") {
-    const q = P.questions[P.qi];
-    if (!(q.disabled || [])[Number(e.key) - 1]) answer(Number(e.key) - 1);
+    const idx = Number(e.key) - 1;
+    if (!ensureCurrentQuestion() || P.disabled[idx]) return;
+    answer(idx);
   }
 });
 
@@ -736,8 +957,9 @@ document.addEventListener("keydown", e => {
 $("hud-skill").onclick = () => { ensureAC(); useSkill(); };
 function useSkill() {
   if (!P || P.phase !== "run" || P.hero.skill === "shield" || P.skillUses <= 0) return;
+  if (!ensureCurrentQuestion()) return;
   const q = P.questions[P.qi];
-  q.disabled = q.disabled || [false, false, false];
+  if (!Array.isArray(P.disabled) || P.disabled.length !== 3) P.disabled = [false, false, false];
   let used = true;
   switch (P.hero.skill) {
     case "time":
@@ -745,18 +967,18 @@ function useSkill() {
       showBanner("时间静止！+6 秒");
       break;
     case "remove": {
-      const wrongs = [0, 1, 2].filter(i => i !== q.c && !q.disabled[i]);
-      if (wrongs.length) { q.disabled[wrongs[0]] = true; showBanner("火力压制！已排除一个错误"); }
+      const wrongs = [0, 1, 2].filter(i => i !== q.c && !P.disabled[i]);
+      if (wrongs.length) { P.disabled[wrongs[0]] = true; showBanner("火力压制！已排除一个错误"); }
       else used = false;
       break;
     }
     case "remove2": {
-      const wrongs = [0, 1, 2].filter(i => i !== q.c && !q.disabled[i]);
+      const wrongs = [0, 1, 2].filter(i => i !== q.c && !P.disabled[i]);
       if (wrongs.length >= 2) {
-        q.disabled[wrongs[0]] = true; q.disabled[wrongs[1]] = true;
+        P.disabled[wrongs[0]] = true; P.disabled[wrongs[1]] = true;
         showBanner("绝影无踪！二选一");
       } else if (wrongs.length === 1) {
-        q.disabled[wrongs[0]] = true;
+        P.disabled[wrongs[0]] = true;
         showBanner("绝影无踪！已排除一个错误");
       } else used = false;
       break;
@@ -803,12 +1025,21 @@ function spawnFloat(text, color, x, y) {
 
 /* ---------- 答题 ---------- */
 function answer(i) {
-  if (P.phase !== "run") return;
+  if (!P || P.phase !== "run" || !ensureCurrentQuestion()) return;
   const q = P.questions[P.qi];
+  if (!P.roundStats) P.roundStats = { times: [], wrongs: [] };
+  const elapsed = Math.max(0, Number(P.t) || 0);
+  P.roundStats.times.push(elapsed);
   P.picked = i;
   P.wasCorrect = i === q.c;
   P.phase = "anim";
   P.t = 0;
+  if (!P.wasCorrect) {
+    P.roundStats.wrongs.push({
+      qi: P.qi, q: questionText(q), picked: i, correct: q.c,
+      answer: q.a[q.c], seconds: elapsed
+    });
+  }
   if (P.wasCorrect) {
     P.correctCount++;
     P.combo++;
@@ -848,36 +1079,94 @@ function nextQuestion() {
   updateHUD();
 }
 
-/* ---------- 结算 ---------- */
+/* ---------- 结算与自适应评测 ---------- */
+const RATING_COLORS = { S: "#f0a92e", A: "#3fb9ff", B: "#6bcb77", C: "#8a97a5", D: "#e35d5d" };
+
+function renderResultAI(ev, oldDiff) {
+  const card = $("result-ai-card");
+  if (!card || !ev) return;
+  const badge = $("result-mvp");
+  if (RATING_COLORS[ev.rating]) {
+    badge.textContent = "MVP · " + ev.rating;
+    badge.style.background = RATING_COLORS[ev.rating];
+  }
+  $("result-ai-rating").textContent = ev.rating + " · " + ev.score + " 分";
+  $("result-ai-comment").textContent = ev.comment || "";
+  const nd = clamp(Number(ev.nextDiff) || oldDiff, 1, 5);
+  const arrow = nd > oldDiff ? "↑ 提升" : (nd < oldDiff ? "↓ 降低" : "＝ 保持");
+  $("result-ai-diff").textContent = "下一轮难度 " + arrow + " " + diffLabel(nd);
+  card.style.display = "block";
+}
+
+function saveAdaptiveEvaluation(i, ev) {
+  const ad = adaptiveOf(i);
+  ad.diff = clamp(Number(ev.nextDiff) || ad.diff, 1, 5);
+  ad.lastComment = typeof ev.comment === "string" ? ev.comment : "";
+  ad.lastRating = typeof ev.rating === "string" ? ev.rating : "";
+  persist();
+}
+
 function endLevel() {
-  const fail = P.hearts <= 0;
-  const wrongs = P.questions.length - P.correctCount;
+  if (!P) return;
+  const cur = P;
+  const fail = cur.hearts <= 0;
+  const wrongs = cur.questions.length - cur.correctCount;
   const stars = fail ? 0 : (wrongs === 0 ? 3 : wrongs === 1 ? 2 : 1);
-  const bonus = (stars > 0 && P.firstClear) ? stars * 5 : 0;
-  save.coins += P.coinsEarned + bonus;
-  if (stars > (save.stars[P.idx] || 0)) save.stars[P.idx] = stars;
+  const bonus = (stars > 0 && cur.firstClear) ? stars * 5 : 0;
+  save.coins += cur.coinsEarned + bonus;
+  if (stars > (save.stars[cur.idx] || 0)) save.stars[cur.idx] = stars;
+  adaptiveOf(cur.idx).rounds += 1;
   persist();
 
-  const rating = fail ? "D" : (wrongs === 0 ? "S" : wrongs === 1 ? "A" : wrongs === 2 ? "B" : "C");
-  const ratingColors = { S: "#f0a92e", A: "#3fb9ff", B: "#6bcb77", C: "#8a97a5", D: "#e35d5d" };
-  const badge = $("result-mvp");
-  badge.textContent = "MVP · " + rating;
-  badge.style.background = ratingColors[rating];
+  const times = (cur.roundStats && cur.roundStats.times) || [];
+  const avgSeconds = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
+  const stats = {
+    levelIdx: cur.idx,
+    levelName: LEVELS[cur.idx].name,
+    topic: LEVELS[cur.idx].topic,
+    difficulty: cur.difficulty,
+    total: cur.questions.length,
+    correct: cur.correctCount,
+    wrongs: wrongs,
+    avgSeconds: avgSeconds,
+    wrongList: (cur.roundStats && cur.roundStats.wrongs) || [],
+    heartsLeft: cur.hearts,
+    fail: fail
+  };
+  const local = window.AIEngine && typeof window.AIEngine.localEvaluate === "function"
+    ? window.AIEngine.localEvaluate(stats)
+    : {
+        rating: fail ? "D" : (wrongs === 0 ? "S" : wrongs === 1 ? "A" : wrongs === 2 ? "B" : "C"),
+        score: Math.round((cur.correctCount / cur.questions.length) * 100),
+        comment: "继续加油，下一轮再接再厉！",
+        nextDiff: cur.difficulty
+      };
 
   $("result-title").textContent = fail ? "未能推掉水晶…" : "Victory！推塔成功！";
-  $("result-level").textContent = "第 " + (P.idx + 1) + " 关 · " + LEVELS[P.idx].name +
-    (fail ? "" : " · 击败 " + LEVELS[P.idx].boss);
+  $("result-level").textContent = "第 " + (cur.idx + 1) + " 关 · " + LEVELS[cur.idx].name +
+    (fail ? "" : " · 击败 " + LEVELS[cur.idx].boss);
   $("result-stars").innerHTML = "★".repeat(stars) + '<span class="dim">' + "★".repeat(3 - stars) + "</span>";
   $("result-detail").textContent =
-    "推塔 " + P.towersDown + " / " + P.questions.length + " · 失误 " + wrongs +
-    " · 金币 +" + (P.coinsEarned + bonus) + (bonus > 0 ? "（含首通奖励 +" + bonus + "）" : "");
-  const hasNext = P.idx + 1 < LEVELS.length;
+    "推塔 " + cur.towersDown + " / " + cur.questions.length + " · 失误 " + wrongs +
+    " · 金币 +" + (cur.coinsEarned + bonus) + (bonus > 0 ? "（含首通奖励 +" + bonus + "）" : "");
+  const hasNext = cur.idx + 1 < LEVELS.length;
   $("btn-next").style.display = (!fail && hasNext) ? "inline-block" : "none";
+  renderResultAI(local, cur.difficulty);
+  saveAdaptiveEvaluation(cur.idx, local);
   showScreen("screen-result");
   if (fail) sfx.lose(); else sfx.win();
   if (stars === 3) setTimeout(() => sfx.star(), 450);
   P = null;
   renderHome(); renderMap();
+
+  // 云端 LLM 可用时异步刷新为 AI 评测（不可用时 localEvaluate 即时返回同一结果）
+  if (window.AIEngine && typeof window.AIEngine.evaluateRound === "function") {
+    Promise.resolve().then(() => window.AIEngine.evaluateRound(stats)).then(ev => {
+      if (!ev || !ev.rating) return;
+      renderResultAI(ev, cur.difficulty);
+      saveAdaptiveEvaluation(cur.idx, ev);
+    }).catch(() => { /* 评测异常不影响结算 */ });
+  }
 }
 
 /* ---------- 事件绑定 ---------- */
@@ -896,10 +1185,32 @@ $("btn-mute").onclick = () => {
 $("btn-reset").onclick = () => {
   if (confirm("确定要清空所有进度（段位、星星、金币、英雄）吗？")) {
     const sound = save.sound;
-    save = { coins: 0, stars: {}, skins: ["knight"], skin: "knight", sound: sound };
+    save = { coins: 0, stars: {}, skins: ["knight"], skin: "knight", sound: sound, adaptive: {} };
     persist();
     renderHome(); renderMap(); renderShop();
   }
+};
+
+/* ---------- 只读调试钩子（供自动化端到端测试） ---------- */
+window.__GAME_DEBUG__ = function () {
+  if (!P) {
+    return {
+      idx: currentLevel, qi: 0, phase: "done", question: null, options: [],
+      correct: -1, difficulty: adaptiveOf(currentLevel).diff, questions: 0
+    };
+  }
+  const q = P.questions && P.questions[P.qi];
+  return {
+    idx: P.idx,
+    qi: P.qi,
+    phase: P.phase,
+    question: q ? q.q : null,
+    options: q && Array.isArray(q.a) ? q.a.slice(0, 3).map(x => String(x == null ? "" : x)) : [],
+    correct: q ? q.c : -1,
+    difficulty: P.difficulty,
+    questions: P.questions ? P.questions.length : 0,
+    renderErrors: P.renderErrors || 0
+  };
 };
 
 /* ---------- 初始化 ---------- */
